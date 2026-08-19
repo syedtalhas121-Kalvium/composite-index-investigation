@@ -71,7 +71,7 @@ mkdir -p evidence
 psql -d employee_reporting -f db/experiment.sql | tee evidence/experiment-output.txt
 ```
 
-The exact node types and execution times below are recorded from the PostgreSQL run in this repository:
+The exact node types and execution times below are recorded from the PostgreSQL run in this repository. The corrected index reduced execution time from 30.299 ms with the ineffective index to 6.653 ms, a measured reduction of approximately **78.08%** on this benchmark.
 
 | Experiment state | Planner node | Execution time | Interpretation |
 |---|---|---:|---|
