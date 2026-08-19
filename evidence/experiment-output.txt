@@ -1,0 +1,66 @@
+=== Composite index investigation ===
+Query: department = Sales AND salary > 50000
+DROP INDEX
+DROP INDEX
+ANALYZE
+
+=== 1. Baseline: no composite index ===
+                                                      QUERY PLAN                                                       
+-----------------------------------------------------------------------------------------------------------------------
+ Seq Scan on public.employees  (cost=0.00..4752.12 rows=16006 width=36) (actual time=0.009..29.732 rows=15514 loops=1)
+   Output: id, name, department, salary, hire_date
+   Filter: ((employees.salary > '50000'::numeric) AND ((employees.department)::text = 'Sales'::text))
+   Rows Removed by Filter: 184494
+   Buffers: shared hit=1752
+ Planning:
+   Buffers: shared hit=29
+ Planning Time: 0.173 ms
+ Execution Time: 30.353 ms
+(9 rows)
+
+
+=== 2. Incorrect order: (salary, department) ===
+CREATE INDEX
+ANALYZE
+                                                      QUERY PLAN                                                       
+-----------------------------------------------------------------------------------------------------------------------
+ Seq Scan on public.employees  (cost=0.00..4752.12 rows=15482 width=36) (actual time=0.011..29.683 rows=15514 loops=1)
+   Output: id, name, department, salary, hire_date
+   Filter: ((employees.salary > '50000'::numeric) AND ((employees.department)::text = 'Sales'::text))
+   Rows Removed by Filter: 184494
+   Buffers: shared hit=1752
+ Planning:
+   Buffers: shared hit=17 read=1
+ Planning Time: 0.176 ms
+ Execution Time: 30.299 ms
+(9 rows)
+
+DROP INDEX
+
+=== 3. Correct order: (department, salary) ===
+CREATE INDEX
+ANALYZE
+                                                               QUERY PLAN                                                               
+----------------------------------------------------------------------------------------------------------------------------------------
+ Bitmap Heap Scan on public.employees  (cost=438.34..2427.29 rows=15797 width=36) (actual time=2.156..6.023 rows=15514 loops=1)
+   Output: id, name, department, salary, hire_date
+   Recheck Cond: (((employees.department)::text = 'Sales'::text) AND (employees.salary > '50000'::numeric))
+   Heap Blocks: exact=1438
+   Buffers: shared hit=1438 read=62
+   ->  Bitmap Index Scan on idx_department_salary  (cost=0.00..434.39 rows=15797 width=0) (actual time=1.970..1.971 rows=15514 loops=1)
+         Index Cond: (((employees.department)::text = 'Sales'::text) AND (employees.salary > '50000'::numeric))
+         Buffers: shared read=62
+ Planning:
+   Buffers: shared hit=17 read=1
+ Planning Time: 0.165 ms
+ Execution Time: 6.653 ms
+(12 rows)
+
+
+=== 4. Corrected index metadata ===
+       indexname       |                                        indexdef                                         
+-----------------------+-----------------------------------------------------------------------------------------
+ employees_pkey        | CREATE UNIQUE INDEX employees_pkey ON public.employees USING btree (id)
+ idx_department_salary | CREATE INDEX idx_department_salary ON public.employees USING btree (department, salary)
+(2 rows)
+
